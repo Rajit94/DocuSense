@@ -2,6 +2,7 @@
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
 
+
 namespace DocIntel.Infrastructure.Processing;
 
 public class PdfExtractor

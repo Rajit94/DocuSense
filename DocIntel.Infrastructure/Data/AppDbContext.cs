@@ -31,6 +31,7 @@ public class AppDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
+        // ── GLOBAL QUERY FILTERS ──────────────────────────────────────────────
         modelBuilder.Entity<Document>()
             .HasQueryFilter(d => d.WorkspaceId == _workspaceId);
 
@@ -43,6 +44,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AppUser>()
             .HasQueryFilter(u => u.WorkspaceId == _workspaceId);
 
+        // ── WORKSPACE ─────────────────────────────────────────────────────────
         modelBuilder.Entity<Workspace>(entity =>
         {
             entity.HasKey(w => w.Id);
@@ -51,6 +53,7 @@ public class AppDbContext : DbContext
             entity.Property(w => w.Slug).IsRequired().HasMaxLength(50);
         });
 
+        // ── APPUSER ───────────────────────────────────────────────────────────
         modelBuilder.Entity<AppUser>(entity =>
         {
             entity.HasKey(u => u.Id);
@@ -58,15 +61,21 @@ public class AppDbContext : DbContext
             entity.Property(u => u.Email).IsRequired().HasMaxLength(256);
             entity.Property(u => u.PasswordHash).IsRequired();
 
+            // CHANGED: NoAction instead of Cascade
+            // Workspace already cascades to Documents.
+            // If User also cascades to Documents, SQL Server detects
+            // multiple delete paths: Workspace→User→Document AND
+            // Workspace→Document — that's the cycle it rejects.
             entity.HasOne(u => u.Workspace)
                 .WithMany(w => w.Users)
                 .HasForeignKey(u => u.WorkspaceId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.NoAction);
 
             entity.Property(u => u.Role)
                 .HasConversion<string>();
         });
 
+        // ── DOCUMENT ──────────────────────────────────────────────────────────
         modelBuilder.Entity<Document>(entity =>
         {
             entity.HasKey(d => d.Id);
@@ -77,10 +86,18 @@ public class AppDbContext : DbContext
             entity.Property(d => d.Status)
                 .HasConversion<string>();
 
+            // Workspace → Document: CASCADE
             entity.HasOne(d => d.Workspace)
                 .WithMany(w => w.Documents)
                 .HasForeignKey(d => d.WorkspaceId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            // ADDED: explicit User → Document relationship
+            // NoAction breaks the cascade cycle
+            entity.HasOne(d => d.UploadedBy)
+                .WithMany()
+                .HasForeignKey(d => d.UploadedByUserId)
+                .OnDelete(DeleteBehavior.NoAction);
 
             entity.HasMany(d => d.Chunks)
                 .WithOne(c => c.Document)
@@ -93,6 +110,7 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        // ── DOCUMENTCHUNK ─────────────────────────────────────────────────────
         modelBuilder.Entity<DocumentChunk>(entity =>
         {
             entity.HasKey(c => c.Id);
@@ -102,6 +120,7 @@ public class AppDbContext : DbContext
                 .HasColumnType("nvarchar(max)");
         });
 
+        // ── CHATMESSAGE ───────────────────────────────────────────────────────
         modelBuilder.Entity<ChatMessage>(entity =>
         {
             entity.HasKey(m => m.Id);
